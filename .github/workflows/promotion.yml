@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [dev, qa, main]
   push:
-    branches: [qa]
+    branches: [qa, main]
 permissions:
   contents: read
 jobs:
@@ -112,3 +112,22 @@ jobs:
     steps:
       - shell: bash
         run: '[[ "$ROUTE_RESULT" == success && "$SUITE_RESULT" == success ]]'
+  jira-pilot-deployment:
+    name: Publish Production deployment for Jira pilot
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'FORAF-DATE/test'
+    needs: gate
+    runs-on: ubuntu-latest
+    permissions:
+      deployments: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Report verified pilot promotion
+        shell: bash
+        run: |
+          set -euo pipefail
+          # In this sandbox, the passing fixture checks are the pilot release.
+          # In the application repository, report success after a real deploy.
+          deployment_id=$(jq -n --arg ref "$GITHUB_SHA" '{ref: $ref, environment: "production", production_environment: true, auto_merge: false, required_contexts: [], description: "FORAF-DATE/test simulated release"}' | gh api --method POST "repos/$GITHUB_REPOSITORY/deployments" --input - --jq '.id')
+          gh api --method POST "repos/$GITHUB_REPOSITORY/deployments/$deployment_id/statuses" -f state=success -f environment=production -f log_url="$RUN_URL" -f description='Test repository pilot only'
