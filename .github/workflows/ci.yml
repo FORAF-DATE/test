@@ -14,6 +14,12 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/QA'
     needs: [build, patients, web, desktop]
     uses: ./.github/workflows/deploy-qa.yml
+    secrets:
+      AUTH_SEED_ADMIN_PASSWORD: ${{ secrets.AUTH_SEED_ADMIN_PASSWORD }}
+      AUTH_SEED_OPHTHALMOLOGIST_PASSWORD: ${{ secrets.AUTH_SEED_OPHTHALMOLOGIST_PASSWORD }}
+      AUTH_SEED_RECEPTIONIST_PASSWORD: ${{ secrets.AUTH_SEED_RECEPTIONIST_PASSWORD }}
+      N8N_GMAIL_APP_PASSWORD: ${{ secrets.N8N_GMAIL_APP_PASSWORD }}
+      N8N_GMAIL_SENDER_EMAIL: ${{ secrets.N8N_GMAIL_SENDER_EMAIL }}
 
   build:
     runs-on: ubuntu-latest
