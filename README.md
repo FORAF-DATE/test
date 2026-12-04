@@ -20,7 +20,7 @@ docker compose --profile load-test run --rm ms-auth-k6
 docker compose -f compose.yml -f compose.patients-load.yml --profile patients --profile load-test run --rm ms-patients-k6
 ```
 
-**🔗 QA Platforms Available:** [Web](http://foraf-date-qa.s3-website-us-east-1.amazonaws.com) | [Android APK](http://foraf-date-qa.s3-website-us-east-1.amazonaws.com/downloads/android/app.apk) | [Desktop Installer](http://foraf-date-qa.s3-website-us-east-1.amazonaws.com/downloads/desktop/installer.exe)
+**🔗 QA Platforms Available:** [Web](http://foraf-date-qa.s3-website-us-east-1.amazonaws.com) | [Android APK](https://foraf-date-qa.s3.us-east-1.amazonaws.com/downloads/android/app.apk) | [Desktop Installer](https://foraf-date-qa.s3.us-east-1.amazonaws.com/downloads/desktop/installer.exe)
 
 ## Documentation
 
@@ -123,12 +123,12 @@ The QA Terraform environment publishes these platforms to the public `foraf-date
 - **Note:** The SPA calls the QA ALB cross-origin; do not enter real credentials
 
 ### Android Application (Capacitor)
-- **APK Download:** [http://foraf-date-qa.s3-website-us-east-1.amazonaws.com/downloads/android/app.apk](http://foraf-date-qa.s3-website-us-east-1.amazonaws.com/downloads/android/app.apk)
+- **APK Download:** [https://foraf-date-qa.s3.us-east-1.amazonaws.com/downloads/android/app.apk](https://foraf-date-qa.s3.us-east-1.amazonaws.com/downloads/android/app.apk)
 - **Type:** Debug APK for QA testing
 - **Installation:** Download and install on Android devices
 
 ### Desktop Application (Electron)
-- **Installer Download:** [http://foraf-date-qa.s3-website-us-east-1.amazonaws.com/downloads/desktop/installer.exe](http://foraf-date-qa.s3-website-us-east-1.amazonaws.com/downloads/desktop/installer.exe)
+- **Installer Download:** [https://foraf-date-qa.s3.us-east-1.amazonaws.com/downloads/desktop/installer.exe](https://foraf-date-qa.s3.us-east-1.amazonaws.com/downloads/desktop/installer.exe)
 - **Type:** Windows x64 installer (unsigned)
 - **Filename:** FORAF-DATE-Desktop-Setup-0.1.0-x64.exe
 
