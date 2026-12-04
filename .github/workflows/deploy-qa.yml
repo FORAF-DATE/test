@@ -2,6 +2,17 @@ name: Deploy QA
 
 on:
   workflow_call:
+    secrets:
+      AUTH_SEED_ADMIN_PASSWORD:
+        required: false
+      AUTH_SEED_OPHTHALMOLOGIST_PASSWORD:
+        required: false
+      AUTH_SEED_RECEPTIONIST_PASSWORD:
+        required: false
+      N8N_GMAIL_APP_PASSWORD:
+        required: false
+      N8N_GMAIL_SENDER_EMAIL:
+        required: false
   workflow_dispatch:
 
 permissions:
