@@ -102,7 +102,7 @@ resource "aws_s3_bucket_policy" "site" {
 }
 
 locals {
-  repo_root              = abspath("${path.module}/../../..")
+  repo_root              = abspath("${path.root}/../../..")
   android_apk_path       = var.android_apk_path != "" ? var.android_apk_path : "${local.repo_root}/clients/android/app/build/outputs/apk/debug/app-debug.apk"
   desktop_installer_path = var.desktop_installer_path != "" ? var.desktop_installer_path : "${local.repo_root}/clients/desktop/release/FORAF-DATE-Desktop-Setup-0.1.0-x64.exe"
 }

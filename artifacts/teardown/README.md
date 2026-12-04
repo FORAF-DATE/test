@@ -19,7 +19,7 @@ incluidos el bucket S3 y los secretos creados fuera de Terraform.
 | ECR `foraf-date-qa-ms-auth`, `foraf-date-qa-ms-patients` (imagenes `qa-v1`/`qa-v2`) | Terraform | `terraform destroy` (`force_delete = true`) |
 | ALB, target groups, listeners, WAF `foraf-date-qa-alb-waf` | Terraform | `terraform destroy` |
 | Secrets `foraf-date-qa/backend-patients-auth-key`, `foraf-date-qa/n8n/runtime` | Terraform | `terraform destroy` |
-| Bucket S3 `foraf-date-qa` (SPA y `downloads/`) | Terraform (`modules/frontend`) | `terraform destroy` (lo vacia y elimina) |
+| Bucket S3 `foraf-date-qa` (SPA y `downloads/`) | Terraform (`modules/clients/frontend`) | `terraform destroy` (lo vacia y elimina) |
 
 No se toca `LabInstanceProfile`/IAM (no lo gestiona Terraform).
 
@@ -83,7 +83,7 @@ durante el teardown del 2026-12-03 y luego RDS los retiró automáticamente.
 
 ## Paso 3 - Verificar el bucket S3
 
-El modulo `modules/frontend` vacia y elimina `foraf-date-qa` durante
+El modulo `modules/clients/frontend` vacia y elimina `foraf-date-qa` durante
 `terraform destroy`. Solo si el bucket quedara por algun fallo, ejecutar el borrado
 manual de respaldo:
 

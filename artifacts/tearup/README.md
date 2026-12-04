@@ -19,7 +19,7 @@ aws sts get-caller-identity --region us-east-1
 ## 2. Crear la infraestructura base
 
 ```bash
-bash terraform/scripts/start.sh
+bash terraform/environments/qa/scripts/start.sh
 ```
 
 Con estado vacío, el script inicializa y valida Terraform y planea la VPC, las subredes, las dos RDS PostgreSQL privadas, los dos repositorios ECR y el sitio S3. Para este arranque, omite los tags de backend guardados en `backend.auto.tfvars` y desactiva n8n. Revisa el plan y escribe `yes`. Al finalizar, comprueba las salidas `backend_repository_urls` y `frontend_site_url`.
@@ -29,8 +29,8 @@ Con estado vacío, el script inicializa y valida Terraform y planea la VPC, las 
 En **Git Bash**:
 
 ```bash
-bash terraform/scripts/images.sh ms-auth qa-v1 --write-tfvars
-bash terraform/scripts/images.sh ms-patients qa-v2 --write-tfvars
+bash terraform/environments/qa/scripts/images.sh ms-auth qa-v1 --write-tfvars
+bash terraform/environments/qa/scripts/images.sh ms-patients qa-v2 --write-tfvars
 ```
 
 Los tags son ejemplos. ECR usa tags inmutables, así que elige uno libre para cada compilación. Cada comando publica una imagen `linux/amd64` y actualiza su entrada en `terraform/environments/qa/backend.auto.tfvars`. Verifica que `backend_image_tags` tenga ambas claves con los tags publicados.
@@ -62,7 +62,7 @@ Para QA sin correo, usa `n8n_enabled = false`. Para activar el correo de bienven
 En **Git Bash**, revisa y confirma el plan para crear las EC2 privadas del backend, los endpoints de VPC, el ALB y el WAF:
 
 ```bash
-bash terraform/scripts/start.sh
+bash terraform/environments/qa/scripts/start.sh
 terraform -chdir=terraform/environments/qa output -raw api_base_url
 ```
 
@@ -121,7 +121,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Falló la compilación del instalador.' }
 Cambia `frontend_upload_enabled` a `true` en `backend.auto.tfvars`. El script verifica que existan los binarios y solicita confirmación. Durante el apply, Terraform compila y sube la SPA, el APK de depuración y el instalador de Windows sin firmar.
 
 ```powershell
-.\terraform\scripts\publish-frontend.ps1
+.\terraform\environments\qa\scripts\publish-frontend.ps1
 ```
 
 ## 6. Verificar QA
