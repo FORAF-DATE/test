@@ -20,7 +20,7 @@ docker compose --profile load-test run --rm ms-auth-k6
 docker compose -f compose.yml -f compose.patients-load.yml --profile patients --profile load-test run --rm ms-patients-k6
 ```
 
-**🔗 QA Platforms Available:** [Web](http://foraf-date-qa.s3-website-us-east-1.amazonaws.com) | [Android APK](http://foraf-date-qa.s3-website-us-east-1.amazonaws.com/downloads/android/app.apk) | [Desktop Installer](http://foraf-date-qa.s3-website-us-east-1.amazonaws.com/downloads/desktop/installer.exe)
+**🔗 QA Platforms Available:** [Web](http://foraf-date-qa.s3-website-us-east-1.amazonaws.com) | [Android APK](https://foraf-date-qa.s3.us-east-1.amazonaws.com/downloads/android/app.apk) | [Desktop Installer](https://foraf-date-qa.s3.us-east-1.amazonaws.com/downloads/desktop/installer.exe)
 
 ## Documentation
 
@@ -38,6 +38,7 @@ docker compose -f compose.yml -f compose.patients-load.yml --profile patients --
 foraf-date/
 ├── .github/workflows/
 │   ├── ci.yml
+│   ├── deploy-qa.yml
 │   ├── ms-auth-load-test.yml
 │   └── ms-patients-load-test.yml
 ├── clients/
@@ -47,6 +48,7 @@ foraf-date/
 ├── docs/
 │   └── ARCHITECTURE.md
 ├── integrations/n8n/  # Patient welcome-event workflow
+├── terraform/environments/qa/  # QA configuration, modules, and scripts
 ├── services/
 │   ├── ms-auth/       # Spring Boot authentication service
 │   └── ms-patients/   # Spring Boot patient profiles service
@@ -115,20 +117,20 @@ The x64 installer is generated in `clients\desktop\release\`. It is currently un
 
 ## QA Platform Deployments
 
-The QA Terraform environment publishes these platforms to the public `foraf-date-qa` S3 website bucket. Apply `terraform/environments/qa` (or run `.\terraform\scripts\publish-frontend.ps1`) after the backend images are configured; the apply builds the SPA and uploads the required APK and desktop installer. The bucket and its downloads are removed by `terraform destroy`.
+The QA workflow publishes the web app to `foraf-date-qa`. After the backend is healthy, it builds the Android APK and Windows installer against the live QA API. Terraform runs from `terraform/environments/qa/modules/clients/downloads` to publish and verify the two S3 downloads. For manual publication with prebuilt files, use `.\terraform\environments\qa\scripts\publish-frontend.ps1`. See the [Terraform layout and deployment guide](terraform/README.md#directory-structure).
 
 ### Web Application (React PWA)
 - **URL:** [http://foraf-date-qa.s3-website-us-east-1.amazonaws.com](http://foraf-date-qa.s3-website-us-east-1.amazonaws.com)
 - **Status:** Public S3 static website, HTTP-only
-- **Note:** The SPA calls the QA ALB cross-origin; do not enter real credentials
+- **Note:** The SPA calls QA API Gateway over HTTPS across origins; do not enter real credentials
 
 ### Android Application (Capacitor)
-- **APK Download:** [http://foraf-date-qa.s3-website-us-east-1.amazonaws.com/downloads/android/app.apk](http://foraf-date-qa.s3-website-us-east-1.amazonaws.com/downloads/android/app.apk)
+- **APK Download:** [https://foraf-date-qa.s3.us-east-1.amazonaws.com/downloads/android/app.apk](https://foraf-date-qa.s3.us-east-1.amazonaws.com/downloads/android/app.apk)
 - **Type:** Debug APK for QA testing
 - **Installation:** Download and install on Android devices
 
 ### Desktop Application (Electron)
-- **Installer Download:** [http://foraf-date-qa.s3-website-us-east-1.amazonaws.com/downloads/desktop/installer.exe](http://foraf-date-qa.s3-website-us-east-1.amazonaws.com/downloads/desktop/installer.exe)
+- **Installer Download:** [https://foraf-date-qa.s3.us-east-1.amazonaws.com/downloads/desktop/installer.exe](https://foraf-date-qa.s3.us-east-1.amazonaws.com/downloads/desktop/installer.exe)
 - **Type:** Windows x64 installer (unsigned)
 - **Filename:** FORAF-DATE-Desktop-Setup-0.1.0-x64.exe
 
@@ -478,7 +480,7 @@ docker compose ps
 
 For a clean-slate verification, run `docker compose down -v` first. The `web` service is published at `http://localhost:4173` (`WEB_PORT=4173` in `.env`); `ms-auth` stays on `8080` and PostgreSQL on `DB_PORT`. All three services should report healthy.
 
-Nginx serves the SPA, proxies `/api/patients` to the configured Patients service, and proxies the remaining `/api/` requests to `http://ms-auth:8080`; same-origin requests work without CORS. It clears the `Origin` header before proxying; otherwise the Android WebView sends the LAN origin and Spring MVC rejects the request with `403`. `try_files $uri $uri/ /index.html` makes direct navigation and refreshes of `/iniciar-sesion`, `/registro` and `/bienvenida` load the React app; `ProtectedRoute` then redirects to sign-in when no valid token exists. Compose passes `VITE_API_BASE_URL` as a build arg and Vite bakes it into the bundle. S3 static website hosting does not proxy API calls and only provides HTTP. The `qa` frontend module serves the SPA and downloads and builds both `VITE_API_BASE_URL` and `VITE_PATIENTS_API_BASE_URL` from the QA ALB. The QA ALB module routes `/api/auth*` and `/api/patients*` but listens on HTTP port `80`, so it is not ready to serve a production HTTPS API.
+Nginx serves the SPA, proxies `/api/patients` to the configured Patients service, and proxies the remaining `/api/` requests to `http://ms-auth:8080`; same-origin requests work without CORS. It clears the `Origin` header before proxying; otherwise the Android WebView sends the LAN origin and Spring MVC rejects the request with `403`. `try_files $uri $uri/ /index.html` makes direct navigation and refreshes of `/iniciar-sesion`, `/registro` and `/bienvenida` load the React app; `ProtectedRoute` then redirects to sign-in when no valid token exists. Compose passes `VITE_API_BASE_URL` as a build arg and Vite bakes it into the bundle. S3 static website hosting does not proxy API calls and only provides HTTP. The `qa` frontend module serves the SPA and downloads and builds both `VITE_API_BASE_URL` and `VITE_PATIENTS_API_BASE_URL` from the HTTPS QA API Gateway endpoint. API Gateway forwards requests to the internal ALB, which routes `/api/auth*` and `/api/patients*` to the corresponding private services.
 
 Verification commands:
 
@@ -505,7 +507,7 @@ The React client is also installable as a PWA: `clients/web/public/manifest.webm
 
 A PWA keeps the same origin as the Nginx `/api/` proxy, so `VITE_API_BASE_URL=/api/auth` works without CORS. The S3 website endpoint is a separate origin from any API and only supports HTTP. A separate API therefore needs HTTPS and CORS; the auth client supports a configurable API URL through `VITE_API_BASE_URL`, and the patient-profile client uses `VITE_PATIENTS_API_BASE_URL` when set, falling back to same-origin `/api/patients`. S3 website HTTP also does not provide the secure context needed for PWA service-worker installation.
 
-The QR flow uses `clients/android/`, a Capacitor wrapper around that SPA. It owns the Capacitor config, scripts and dependencies, so `clients/web/` only contains the React client. Its `capacitor.config.ts` points `webDir` at `../web/dist` and keeps the native project in the same directory (`android.path: '.'`). It uses `applicationId` `org.forafdate.patient`, `minSdkVersion` 24 and `compileSdkVersion`/`targetSdkVersion` 36. For an APK that loads a hosted or local web server, set `CAPACITOR_SERVER_URL` before syncing; it will be a thin container and needs that server to remain reachable. For a standalone APK, leave the variable unset so Capacitor bundles the web assets. The QA configuration enables `allowMixedContent` so the bundled app can call the HTTP ALB. The app reuses the React registration, sign-in and sign-out views. The opaque token stays in `sessionStorage`, so a cold start returns to sign-in. Android Back follows the React Router stack: a router push returns to the previous view, and the initial screen exits the app through Capacitor.
+The QR flow uses `clients/android/`, a Capacitor wrapper around that SPA. It owns the Capacitor config, scripts and dependencies, so `clients/web/` only contains the React client. Its `capacitor.config.ts` points `webDir` at `../web/dist` and keeps the native project in the same directory (`android.path: '.'`). It uses `applicationId` `org.forafdate.patient`, `minSdkVersion` 24 and `compileSdkVersion`/`targetSdkVersion` 36. For an APK that loads a hosted or local web server, set `CAPACITOR_SERVER_URL` before syncing; it will be a thin container and needs that server to remain reachable. For a standalone APK, leave the variable unset so Capacitor bundles the web assets. The standalone QA APK calls the HTTPS API Gateway endpoint. The app reuses the React registration, sign-in and sign-out views. The opaque token stays in `sessionStorage`, so a cold start returns to sign-in. Android Back follows the React Router stack: a router push returns to the previous view, and the initial screen exits the app through Capacitor.
 
 Run these from `clients/android`:
 
@@ -576,7 +578,7 @@ On Windows, build the x64 installer (`.exe`) with:
 npm --prefix .\clients\desktop run build:installer
 ```
 
-The installer is written to `clients/desktop/release/` as `FORAF-DATE-Desktop-Setup-<version>-x64.exe`. It uses NSIS and does not invoke WiX. The installer is currently unsigned, so Windows may show an unknown-publisher warning. The QA apply uploads it to the public S3 bucket; read the URL with `terraform -chdir=terraform/environments/qa output -raw frontend_desktop_download_url`. If the version changes, update the default `desktop_installer_path` in `terraform/environments/qa/frontend.tf`.
+The installer is written to `clients/desktop/release/` as `FORAF-DATE-Desktop-Setup-<version>-x64.exe`. It uses NSIS and does not invoke WiX. The installer is currently unsigned, so Windows may show an unknown-publisher warning. The QA apply uploads it to the public S3 bucket; read the URL with `terraform -chdir=terraform/environments/qa output -raw frontend_desktop_download_url`. If the version changes, update the default `desktop_installer_path` in `terraform/environments/qa/main.tf`.
 
 From the repository root, confirm the installer exists and open it with:
 
