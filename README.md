@@ -39,6 +39,7 @@ foraf-date/
 ├── .github/workflows/
 │   ├── ci.yml
 │   ├── deploy-qa.yml
+│   ├── promotion.yml
 │   ├── ms-auth-load-test.yml
 │   └── ms-patients-load-test.yml
 ├── clients/
@@ -55,7 +56,7 @@ foraf-date/
 ├── tests/load/
 │   ├── ms-auth/       # k6 patient/staff login scenarios
 │   └── ms-patients/   # k6 profile load and one-recipient welcome smoke
-├── artifacts/load-tests/  # Generated, Git-ignored k6 reports
+├── artifacts/         # Generated outputs (QR codes, load reports, backups); ignored by Git
 ├── .env               # Local configuration; ignored by Git
 ├── .env.example       # Tracked example; not loaded by the QA workflow
 ├── compose.yml

@@ -24,7 +24,7 @@ resource "terraform_data" "bucket" {
 
   provisioner "local-exec" {
     when        = destroy
-    interpreter = ["powershell", "-NoProfile", "-Command"]
+    interpreter = [abspath("/") == "/" ? "pwsh" : "powershell", "-NoProfile", "-Command"]
     command     = <<-EOT
       $bucket = "${self.input.bucket}"
       $region = "${self.input.region}"

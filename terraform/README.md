@@ -123,7 +123,7 @@ The following sections show the equivalent manual commands in PowerShell.
 Change to the QA environment directory. Use your configured AWS CLI profile and verify that the account is `590183758160`.
 
 ```powershell
-Set-Location 'C:\Users\javie\Downloads\foraf-date\terraform\environments\qa'
+Set-Location '.\terraform\environments\qa'
 $env:AWS_PROFILE = 'default'
 aws sts get-caller-identity --region us-east-1
 terraform init
@@ -285,6 +285,10 @@ Destroy also deletes the two QA ECR repositories and their images, and the front
 Keep `terraform.tfstate` to manage or delete resources from this test. The root `.gitignore` excludes local state, saved plans, `.tfvars` files, and the generated `.terraform/` directory. Commit `environments/qa/.terraform.lock.hcl` so everyone uses the same AWS provider version.
 
 Before deploying from GitHub Actions, configure a shared remote backend with locking. If you already created resources locally, migrate the existing state to that backend.
+
+### Promotion workflow and branch names
+
+`.github/workflows/promotion.yml` validates the promotion route on pull requests and runs the demo suites on pushes to `QA` and `main`. Branch names are case-sensitive, so use `QA` (uppercase), not `qa`. Allowed pull-request routes are `feature/*`, `fix/*`, or `test/*` into `dev`, `dev` into `QA`, and `QA` into `main`. Keep generated files under `artifacts/`; the root `.gitignore` excludes that directory and it should never be committed.
 
 ### Deploy QA from GitHub Actions
 

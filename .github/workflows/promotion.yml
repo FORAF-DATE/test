@@ -1,9 +1,9 @@
 name: FORAF CI and promotion
 on:
   pull_request:
-    branches: [dev, qa, main]
+    branches: [dev, QA, main]
   push:
-    branches: [qa, main]
+    branches: [QA, main]
 permissions:
   contents: read
 jobs:
@@ -21,7 +21,7 @@ jobs:
         run: |
           if [[ "$EVENT" == push ]]; then exit 0; fi
           case "$BASE:$HEAD:$SAME_REPO" in
-            dev:feature/*:true|dev:fix/*:true|dev:test/*:true|qa:dev:true|main:qa:true) ;;
+            dev:feature/*:true|dev:fix/*:true|dev:test/*:true|QA:dev:true|main:QA:true) ;;
             *) echo "Invalid promotion route"; exit 1 ;;
           esac
   suite:
