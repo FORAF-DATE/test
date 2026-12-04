@@ -1,0 +1,156 @@
+name: Deploy QA
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: foraf-date-qa
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/QA'
+    runs-on: [self-hosted, linux, x64, aws, ci-test]
+    timeout-minutes: 90
+    environment: ${{ vars.QA_DEPLOY_ENVIRONMENT || 'ci-test' }}
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+      AWS_PAGER: ""
+      TF_VAR_aws_account_id: ${{ vars.QA_AWS_ACCOUNT_ID || '590183758160' }}
+      TF_IN_AUTOMATION: "true"
+      TF_STATE_BUCKET: ${{ vars.QA_TF_STATE_BUCKET }}
+      QA_ENVIRONMENT: ${{ vars.TF_ENVIRONMENT || 'qa' }}
+      TF_VAR_aws_region: ${{ vars.AWS_REGION || 'us-east-1' }}
+      TF_VAR_backend_instance_type: ${{ vars.BACKEND_INSTANCE_TYPE || 't3.micro' }}
+      TF_VAR_db_instance_class: ${{ vars.DB_INSTANCE_CLASS || 'db.t3.micro' }}
+      TF_VAR_frontend_bucket_name: ${{ vars.FRONTEND_BUCKET_NAME || 'foraf-date-qa' }}
+      TF_VAR_auth_cors_allowed_origins: ${{ vars.CORS_ALLOWED_ORIGINS || '[]' }}
+      TF_VAR_patients_cors_allowed_origins: ${{ vars.CORS_ALLOWED_ORIGINS || '[]' }}
+      TF_VAR_frontend_native_downloads_enabled: "false"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.13.3
+          terraform_wrapper: false
+
+      - name: Check runner and initialize remote state
+        working-directory: terraform/environments/qa
+        run: |
+          set -euo pipefail
+          test "$QA_ENVIRONMENT" = qa
+          : "${TF_STATE_BUCKET:?Set QA_TF_STATE_BUCKET to the existing QA Terraform state bucket}"
+          command -v jq
+          command -v pwsh
+          docker buildx version
+          account=$(aws sts get-caller-identity --query Account --output text)
+          if [[ "$account" != "$TF_VAR_aws_account_id" ]]; then
+            echo "::error::The runner is authenticated to a different AWS account than QA."
+            exit 1
+          fi
+          aws s3api head-bucket --bucket "$TF_STATE_BUCKET" --region "$AWS_REGION"
+          if [[ "$(aws s3api get-bucket-versioning --bucket "$TF_STATE_BUCKET" --query Status --output text)" != Enabled ]]; then
+            echo "::error::Enable versioning on the QA Terraform state bucket."
+            exit 1
+          fi
+          printf 'terraform {\n  backend "s3" {}\n}\n' > ci_backend.tf
+          terraform init -input=false -reconfigure \
+            -backend-config="bucket=$TF_STATE_BUCKET" \
+            -backend-config="key=foraf-date/qa/terraform.tfstate" \
+            -backend-config="region=$AWS_REGION" \
+            -backend-config="use_lockfile=true"
+          terraform validate
+          bash ../../scripts/check-qa-vpc.sh
+
+      - name: Prepare ECR repositories
+        working-directory: terraform/environments/qa
+        run: |
+          set -euo pipefail
+          services=$(terraform console -no-color <<< 'jsonencode(keys(local.backend_ports))' |
+            jq -cer 'fromjson | select(length > 0)')
+          repositories=$(terraform state pull | jq -cs '
+            [.[] | .resources[]? |
+             select(.mode == "managed" and .type == "aws_ecr_repository" and .name == "backend" and .module == null) |
+             .instances[]? | .index_key] | unique')
+          if ! jq -e --argjson expected "$services" '($expected - .) == []' <<< "$repositories" >/dev/null; then
+            terraform apply -input=false -auto-approve -lock-timeout=5m -target=aws_ecr_repository.backend
+          fi
+          printf 'QA_BACKEND_SERVICES=%s\n' "$services" >> "$GITHUB_ENV"
+
+      - name: Resolve and publish backend images
+        run: |
+          set -euo pipefail
+          export DOCKER_CONFIG
+          DOCKER_CONFIG=$(mktemp -d)
+          trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
+          # The Dockerfiles build each Maven module directly, outside the reactor.
+          parent_pom_hash=$(git show HEAD:pom.xml |
+            node -e 'process.stdout.write(require("node:fs").readFileSync(0, "utf8").replace(/^[ \t]*<modules>[\s\S]*?<\/modules>[ \t]*\r?\n/gm, ""))' |
+            sha256sum)
+          image_tags='{}'
+          while IFS= read -r service; do
+            fingerprint=$(
+              {
+                printf '%s\n' "$parent_pom_hash"
+                git ls-tree -r -z HEAD -- .dockerignore .gitattributes "services/$service"
+              } | sha256sum
+            )
+            tag="sha256-${fingerprint%% *}"
+            repository="foraf-date-qa-$service"
+            if lookup=$(aws ecr describe-images --repository-name "$repository" \
+              --image-ids "imageTag=$tag" 2>&1); then
+              printf 'Reusing %s:%s\n' "$repository" "$tag"
+            elif [[ "$lookup" == *ImageNotFoundException* ]]; then
+              if ! bash terraform/scripts/images.sh "$service" "$tag"; then
+                # An overlapping publisher may have reserved this immutable tag.
+                aws ecr describe-images --repository-name "$repository" \
+                  --image-ids "imageTag=$tag" >/dev/null
+              fi
+            else
+              printf '%s\n' "$lookup" >&2
+              exit 1
+            fi
+            image_tags=$(jq -c --arg service "$service" --arg tag "$tag" \
+              '.[$service] = $tag' <<< "$image_tags")
+          done <<< "$(jq -er '.[]' <<< "$QA_BACKEND_SERVICES")"
+          printf 'TF_VAR_backend_image_tags=%s\n' "$image_tags" >> "$GITHUB_ENV"
+
+      - name: Install web dependencies
+        run: npm ci --prefix clients/web
+
+      - name: Configure QA staff accounts
+        env:
+          AUTH_SEED_ADMIN_PASSWORD: ${{ secrets.AUTH_SEED_ADMIN_PASSWORD }}
+          AUTH_SEED_OPHTHALMOLOGIST_PASSWORD: ${{ secrets.AUTH_SEED_OPHTHALMOLOGIST_PASSWORD }}
+          AUTH_SEED_RECEPTIONIST_PASSWORD: ${{ secrets.AUTH_SEED_RECEPTIONIST_PASSWORD }}
+        run: bash terraform/scripts/configure-qa-staff.sh
+
+      - name: Deploy QA infrastructure and web
+        working-directory: terraform/environments/qa
+        env:
+          TF_VAR_n8n_enabled: ${{ vars.N8N_ENABLED || 'false' }}
+          TF_VAR_n8n_gmail_sender_email: ${{ secrets.N8N_GMAIL_SENDER_EMAIL }}
+          TF_VAR_n8n_gmail_app_password: ${{ secrets.N8N_GMAIL_APP_PASSWORD }}
+        run: terraform apply -input=false -auto-approve -lock-timeout=5m
+
+      - name: Verify backend and website
+        working-directory: terraform/environments/qa
+        run: |
+          set -euo pipefail
+          groups=$(terraform output -json backend_target_groups)
+          while IFS= read -r service; do
+            group_arn=$(jq -er --arg service "$service" '.[$service]' <<< "$groups")
+            aws elbv2 wait target-in-service --target-group-arn "$group_arn"
+          done <<< "$(jq -er '.[]' <<< "$QA_BACKEND_SERVICES")"
+          site=$(terraform output -raw frontend_site_url)
+          curl --fail --silent --show-error --retry 5 "$site" -o /dev/null
+          printf 'QA website: %s\n' "$site" >> "$GITHUB_STEP_SUMMARY"
